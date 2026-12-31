@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Masak Nasi Goreng — Zenoners Games</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;background:#0a0618;overflow:hidden;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
+#wrap{position:relative;width:100%;height:100%;max-width:520px;margin:0 auto;background:#0a0618}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;padding:8px 64px;color:#fff;font-weight:800;font-size:16px;text-shadow:2px 2px 0 #000;pointer-events:none;z-index:5;text-align:center}
+#hud .lab{color:#ffd93d;font-size:11px;letter-spacing:1px}
+.topbtn{position:absolute;top:8px;z-index:7;width:44px;height:44px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(21,14,46,.65);color:#fff;font-size:18px;cursor:pointer}
+#mute{right:10px}#pauseBtn{left:10px}
+#overlay{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,6,24,.82);color:#fff;text-align:center;padding:22px}
+#overlay h1{font-size:32px;letter-spacing:1px;color:#39ff9c;text-shadow:0 0 14px rgba(57,255,156,.6),3px 3px 0 #000;margin-bottom:10px;line-height:1.15}
+#overlay p{font-size:15px;line-height:1.55;color:#e8e6ff;max-width:380px;margin-bottom:14px}
+#overlay .ctl{font-size:13px;color:#a79fd6}
+#overlay button{background:#39ff9c;color:#04240f;border:0;border-radius:12px;padding:14px 36px;font-size:18px;font-weight:800;cursor:pointer;box-shadow:0 4px 0 #1d9e5f}
+#overlay button:active{transform:translateY(3px);box-shadow:0 1px 0 #1d9e5f}
+.hidden{display:none!important}
+</style></head><body>
+<div id="wrap">
+<canvas id="cv" width="480" height="600"></canvas>
+<div id="hud"><div><div class="lab">SKOR</div><div id="hScore">0</div></div>
+<div><div class="lab" id="hInfoLab">INFO</div><div id="hInfo">-</div></div>
+<div><div class="lab">TERBAIK</div><div id="hBest">0</div></div></div>
+<button class="topbtn" id="pauseBtn" title="Jeda">⏸</button>
+<button class="topbtn" id="mute" title="Suara">🔊</button>
+<div id="overlay"><h1 id="ovTitle"></h1><p id="ovText"></p><p class="ctl" id="ovCtl"></p>
+<button id="btnStart">▶ MAIN</button><p id="ovBest" style="margin-top:14px;font-size:13px;color:#ffd93d"></p></div>
+</div>
+<script>
+'use strict';
+var cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W=480,H=600;
+var SLUG='masak-nasi-goreng',state='menu',score=0,best=+(localStorage.getItem('zg-'+SLUG)||0),muted=false,AC=null,keys={};
+document.getElementById('hBest').textContent=best;
+function beep(f,d,type){if(muted)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();var o=AC.createOscillator(),g=AC.createGain();o.type=type||'square';o.frequency.value=f;g.gain.setValueAtTime(.07,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+(d||.09));o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+(d||.09));}catch(e){}}
+function jingle(win){var n=win?[523,659,784,1047]:[392,330,262,196];n.forEach(function(f,i){setTimeout(function(){beep(f,.16)},i*130)});}
+function setScore(v){score=v;document.getElementById('hScore').textContent=score;}
+function addScore(v){setScore(score+v);}
+function setInfo(lab,v){document.getElementById('hInfoLab').textContent=lab;document.getElementById('hInfo').textContent=v;}
+function rr(x,y,w,h,r,fill){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill();}}
+function txt(s,x,y,size,color,align){ctx.fillStyle=color||'#fff';ctx.font='800 '+(size||16)+'px "Segoe UI",Roboto,Arial,sans-serif';ctx.textAlign=align||'center';ctx.textBaseline='middle';ctx.fillText(s,x,y);}
+function bg(){var g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#150e2e');g.addColorStop(1,'#0a0618');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+for(var i=0;i<40;i++){ctx.fillStyle='rgba(255,255,255,'+(0.12+((i*37)%10)/40)+')';ctx.fillRect((i*97)%W,(i*61)%H,2,2);}}
+function showOverlay(title,text,btn){document.getElementById('ovTitle').innerHTML=title;document.getElementById('ovText').innerHTML=text;
+document.getElementById('ovCtl').innerHTML=GAME.ctl;document.getElementById('btnStart').textContent=btn;
+document.getElementById('ovBest').textContent=best>0?'🏆 Skor terbaik: '+best:'';document.getElementById('overlay').classList.remove('hidden');}
+function hideOverlay(){document.getElementById('overlay').classList.add('hidden');}
+function startGame(){setScore(0);GAME.reset();state='play';hideOverlay();beep(660,.08);}
+function endGame(title,msg,win){state='over';if(score>best){best=score;localStorage.setItem('zg-'+SLUG,best);document.getElementById('hBest').textContent=best;}
+jingle(!!win);showOverlay(title,msg+'<br><br>⭐ Skor kamu: <b>'+score+'</b>','↻ MAIN LAGI');}
+function togglePause(){if(state==='play'){state='pause';showOverlay('⏸ JEDA','Istirahat dulu sebentar. Skor kamu aman!','▶ LANJUT');}
+else if(state==='pause'){state='play';hideOverlay();}}
+document.getElementById('btnStart').addEventListener('click',function(){if(state==='pause')togglePause();else startGame();});
+document.getElementById('pauseBtn').addEventListener('click',togglePause);
+document.getElementById('mute').addEventListener('click',function(){muted=!muted;this.textContent=muted?'🔇':'🔊';});
+function pos(e){var r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height};}
+cv.addEventListener('pointerdown',function(e){e.preventDefault();var p=pos(e);if(state==='play'&&GAME.tap)GAME.tap(p.x,p.y);});
+cv.addEventListener('pointermove',function(e){var p=pos(e);if(state==='play'&&GAME.move)GAME.move(p.x,p.y);});
+cv.addEventListener('pointerup',function(e){var p=pos(e);if(state==='play'&&GAME.up)GAME.up(p.x,p.y);});
+document.addEventListener('keydown',function(e){var k=e.key.toLowerCase();keys[k]=true;
+if([' ','arrowup','arrowdown','arrowleft','arrowright'].indexOf(k)>=0)e.preventDefault();
+if(k==='p'||k==='escape'){togglePause();return;}
+if(k==='m'){document.getElementById('mute').click();return;}
+if(state!=='play'&&state!=='pause'&&(k===' '||k==='enter')){startGame();return;}
+if(state==='play'&&GAME.key)GAME.key(k);});
+document.addEventListener('keyup',function(e){keys[e.key.toLowerCase()]=false;});
+
+var GAME={title:'🍳 MASAK<br>NASI GORENG',desc:'Ikuti <b>resep</b>: ketuk bumbu sesuai urutan, lalu tekan <b>ADUK!</b> saat jarum meteran berada di <b>zona hijau</b>. Terlalu pelan atau kelewatan, nasi gosong! Selesaikan 5 porsi.',
+ctl:'HP: ketuk bumbu + ADUK &nbsp;•&nbsp; Komputer: 1–6 + SPASI &nbsp;•&nbsp; P = jeda',
+items:[{n:'Bawang',e:'🧅'},{n:'Cabai',e:'🌶️'},{n:'Telur',e:'🥚'},{n:'Nasi',e:'🍚'},{n:'Kecap',e:'🫙'},{n:'Ayam',e:'🍗'}],
+recipe:[],step:0,phase:'bumbu',needle:0,dir:1,speed:1,plate:0,burnt:0,msg:'',msgT:0,steam:0,
+reset:function(){this.plate=0;this.burnt=0;this.newPlate();setInfo('PORSI','1/5');},
+newPlate:function(){var pool=[0,1,2,3,4,5];
+for(var i=pool.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=pool[i];pool[i]=pool[j];pool[j]=t;}
+this.recipe=pool.slice(0,4);this.step=0;this.phase='bumbu';this.needle=0;this.dir=1;
+this.speed=.75+this.plate*.18;this.msg='';this.msgT=0;setInfo('PORSI',(this.plate+1)+'/5');},
+pick:function(i){if(this.phase!=='bumbu'||this.msgT>0)return;
+if(i===this.recipe[this.step]){this.step++;beep(600+this.step*90,.07);addScore(15);this.steam=1;
+if(this.step>=this.recipe.length){this.phase='aduk';this.needle=0;this.dir=1;}}
+else{this.msg='Salah bumbu! 😖';this.msgT=.7;addScore(-15);beep(200,.16,'sawtooth');}},
+stir:function(){if(this.phase!=='aduk'||this.msgT>0)return;
+var d=Math.abs(this.needle-.5);
+if(d<.07){addScore(150);this.msg='SEMPURNA! 🌟 +150';beep(1175,.18);}
+else if(d<.17){addScore(80);this.msg='Enak! 😋 +80';beep(880,.14);}
+else{this.burnt++;addScore(10);this.msg='Gosong dikit… 🥲';beep(240,.2,'sawtooth');}
+this.msgT=1;this.phase='selesai';},
+update:function(dt){this.steam=Math.max(0,this.steam-dt*1.5);
+if(this.phase==='aduk'){this.needle+=this.dir*this.speed*dt;
+if(this.needle>1){this.needle=1;this.dir=-1;}if(this.needle<0){this.needle=0;this.dir=1;}}
+if(this.msgT>0){this.msgT-=dt;
+if(this.msgT<=0){this.msg='';
+if(this.phase==='selesai'){this.plate++;
+if(this.plate>=5)endGame('🍳 KOKI ANDALAN!','Lima porsi nasi goreng selesai, '+this.burnt+' di antaranya gosong. '+(this.burnt===0?'Sempurna, warungmu pasti antre!':this.burnt<=2?'Pelanggan tetap senang!':'Aduk lebih tepat di zona hijau ya!'),this.burnt<=2);
+else this.newPlate();}}}},
+tap:function(x,y){if(y>492&&y<568&&x>140&&x<340){this.stir();return;}
+for(var i=0;i<6;i++){var bx=28+(i%3)*148,by=330+Math.floor(i/3)*80;
+if(x>=bx&&x<bx+136&&y>=by&&y<by+68)this.pick(i);}},
+key:function(k){if(k===' '){this.stir();return;}if(k>='1'&&k<='6')this.pick(+k-1);},
+draw:function(){txt('🍳 NASI GORENG SPESIAL',W/2,76,24,'#ffd93d');
+txt('Porsi '+(this.plate+1)+' dari 5'+(this.burnt?'  •  Gosong: '+this.burnt:''),W/2,106,16,'#a79fd6');
+rr(60,124,360,54,14,'#241657');txt('Resep:',92,151,15,'#a79fd6','left');
+for(var i=0;i<this.recipe.length;i++){var done=i<this.step||this.phase!=='bumbu';
+ctx.globalAlpha=done?.35:1;txt(this.items[this.recipe[i]].e,196+i*52,151,32);ctx.globalAlpha=1;
+if(i===this.step&&this.phase==='bumbu'){ctx.strokeStyle='#39ff9c';ctx.lineWidth=3;
+ctx.beginPath();ctx.arc(196+i*52,151,23,0,7);ctx.stroke();}}
+ctx.fillStyle='#2a2a3a';ctx.beginPath();ctx.ellipse(W/2,262,118,34,0,0,7);ctx.fill();
+ctx.fillStyle='#3d3d55';ctx.beginPath();ctx.ellipse(W/2,254,108,30,0,0,7);ctx.fill();
+ctx.fillStyle=this.phase==='selesai'&&this.msg.indexOf('Gosong')>=0?'#5a4632':'#f2c14e';
+ctx.beginPath();ctx.ellipse(W/2,252,88,23,0,0,7);ctx.fill();
+txt(this.phase==='bumbu'?(this.step?this.items[this.recipe[this.step-1]].e:'🍚'):'🍳',W/2,250,36);
+if(this.steam>0||this.phase==='aduk')txt('💨',W/2-40,214,24),txt('💨',W/2+44,206,20);
+if(this.msg)txt(this.msg,W/2,306,20,'#ffd93d');
+else txt(this.phase==='bumbu'?'Ketuk bumbu berikutnya!':'Tekan ADUK di zona hijau!',W/2,306,17,'#fff');
+for(var i2=0;i2<6;i2++){var bx=28+(i2%3)*148,by=330+Math.floor(i2/3)*80;
+rr(bx,by,136,68,14,this.phase==='bumbu'?'#241657':'#171030');
+txt(this.items[i2].e,bx+34,by+34,30);txt((i2+1)+' '+this.items[i2].n,bx+88,by+34,15,'#fff');}
+rr(40,492,400,26,13,'#1a1138');
+rr(40+400*.33,492,400*.34,26,13,'#14532d');rr(40+400*.43,492,400*.14,26,13,'#39ff9c');
+var nx=40+400*this.needle;ctx.fillStyle='#ffd93d';ctx.fillRect(nx-3,486,6,38);
+rr(140,528,200,44,14,this.phase==='aduk'?'#ff9f43':'#3a3358');
+txt('🥄 ADUK!',W/2,551,20,this.phase==='aduk'?'#2a1400':'#8f88b8');}};
+
+showOverlay(GAME.title,GAME.desc,'▶ MAIN');
+if(location.search.indexOf('auto=1')>=0)startGame();
+var last=performance.now();
+function loop(now){var dt=Math.min(.05,(now-last)/1000);last=now;
+if(state==='play'&&GAME.update)GAME.update(dt);
+bg();if(state!=='menu'&&GAME.draw)GAME.draw();
+if(state==='pause')txt('⏸',W/2,H/2,60,'#ffd93d');
+requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+</script></body></html>
